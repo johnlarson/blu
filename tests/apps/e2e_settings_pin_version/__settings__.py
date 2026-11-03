@@ -1,0 +1,1 @@
+CLIENT_REQUIREMENTS = ["abc==0.0.1"]

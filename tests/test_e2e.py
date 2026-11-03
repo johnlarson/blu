@@ -270,6 +270,26 @@ async def test_settings_pyodide(page: PageFixture):
     await expect(p.get_by_text("👍")).to_be_visible()
 
 
+async def test_settings_pin_version(page: PageFixture):
+    """
+    CLIENT_REQUIREMENTS can pin a MicroPython package to a specific
+    version with package==version syntax.
+    """
+    p = await page("e2e_settings_pin_version")
+    await p.goto("/")
+    await expect(p.get_by_text("0.0.1")).to_be_visible(timeout=10_000)
+
+
+async def test_settings_pin_version_pyodide(page: PageFixture):
+    """
+    CLIENT_REQUIREMENTS can pin a Pyodide package to a specific version
+    with package==version syntax.
+    """
+    p = await page("e2e_settings_pin_version_pyodide")
+    await p.goto("/")
+    await expect(p.get_by_text("2.9.0")).to_be_visible(timeout=10_000)
+
+
 async def test_multilayer_tuple_children(
     page: PageFixture,
     interpreter: Interpreter,

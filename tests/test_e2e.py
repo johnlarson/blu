@@ -272,22 +272,36 @@ async def test_settings_pyodide(page: PageFixture):
 
 async def test_settings_pin_version(page: PageFixture):
     """
-    CLIENT_REQUIREMENTS can pin a MicroPython package to a specific
-    version with package==version syntax.
+    CLIENT_REQUIREMENTS can constrain MicroPython packages with each
+    PEP 440 version specifier type.
     """
     p = await page("e2e_settings_pin_version")
     await p.goto("/")
-    await expect(p.get_by_text("0.0.1")).to_be_visible(timeout=10_000)
+    await expect(p.get_by_text("fnmatch=0.6.1")).to_be_visible(timeout=10_000)
+    await expect(p.get_by_text("abc=0.0.1")).to_be_visible()
+    await expect(p.get_by_text("cbor2=0.1.0")).to_be_visible()
+    await expect(p.get_by_text("errno=0.2.0")).to_be_visible()
+    await expect(p.get_by_text("gzip=1.0.1")).to_be_visible()
+    await expect(p.get_by_text("unittest=0.10.5")).to_be_visible()
+    await expect(p.get_by_text("argparse=0.5.0")).to_be_visible()
+    await expect(p.get_by_text("xmltok=0.2")).to_be_visible()
 
 
 async def test_settings_pin_version_pyodide(page: PageFixture):
     """
-    CLIENT_REQUIREMENTS can pin a Pyodide package to a specific version
-    with package==version syntax.
+    CLIENT_REQUIREMENTS can constrain Pyodide packages with each PEP 440
+    version specifier type.
     """
     p = await page("e2e_settings_pin_version_pyodide")
     await p.goto("/")
-    await expect(p.get_by_text("2.9.0")).to_be_visible(timeout=10_000)
+    await expect(p.get_by_text("emoji=2.9.0")).to_be_visible(timeout=10_000)
+    await expect(p.get_by_text("six=1.16.0")).to_be_visible()
+    await expect(p.get_by_text("arrr=1.0.5")).to_be_visible()
+    await expect(p.get_by_text("tabulate=0.9.0")).to_be_visible()
+    await expect(p.get_by_text("snowballstemmer=3.1.1")).to_be_visible()
+    await expect(p.get_by_text("itsdangerous=2.1.2")).to_be_visible()
+    await expect(p.get_by_text("blinker=1.9.0")).to_be_visible()
+    await expect(p.get_by_text("attrs=25.4.0")).to_be_visible()
 
 
 async def test_multilayer_tuple_children(

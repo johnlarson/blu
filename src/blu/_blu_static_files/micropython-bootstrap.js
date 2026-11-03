@@ -1,6 +1,7 @@
 import * as zipJs from 'https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.11.4/+esm';
 import * as react from 'https://esm.sh/react';
 import * as reactDom from 'https://esm.sh/react-dom/client';
+import { maxSatisfying } from 'https://cdn.jsdelivr.net/npm/@renovatebot/pep440@6.0.0/+esm';
 import * as mp_mjs from '/_blu_internal/static/micropython.mjs'
 import * as util from '/_blu_internal/static/util.js';
 
@@ -47,8 +48,40 @@ async function addPackageMicroPython(url, dest, mp) {
 
 const MP_PACKAGE_INDEX_ROOT = 'https://micropython.org/pi/v2'
 
+let mpIndexPromise = null;
+
+function getMpIndex() {
+  if (!mpIndexPromise) {
+    mpIndexPromise = fetch(`${MP_PACKAGE_INDEX_ROOT}/index.json`).then((r) => r.json());
+  }
+  return mpIndexPromise;
+}
+
+function parseRequirement(requirement) {
+  const match = requirement.match(/^(.*?)((?:===|==|~=|!=|<=|>=|<|>).*)$/);
+  if (!match) {
+    return { name: requirement, specifier: null };
+  }
+  return { name: match[1].trim(), specifier: match[2].trim() };
+}
+
+async function resolveMpVersion(name, specifier) {
+  if (!specifier) {
+    return 'latest';
+  }
+  const index = await getMpIndex();
+  const pkg = index.packages.find((p) => p.name === name);
+  const versions = pkg?.versions?.py ?? [];
+  const resolved = maxSatisfying(versions, specifier);
+  if (!resolved) {
+    throw new Error(`No version of ${name} matches ${specifier}`);
+  }
+  return resolved;
+}
+
 async function mpInstall(requirement, mp) {
-  const [packageName, version = 'latest'] = requirement.split('==');
+  const { name: packageName, specifier } = parseRequirement(requirement);
+  const version = await resolveMpVersion(packageName, specifier);
   const metadataUrl = `${MP_PACKAGE_INDEX_ROOT}/package/py/${packageName}/${version}.json`;
   const metadata = await (await fetch(metadataUrl)).json();
   for (const [name, hash] of metadata.hashes) {

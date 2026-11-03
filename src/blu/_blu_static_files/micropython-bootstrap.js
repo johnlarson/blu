@@ -47,8 +47,9 @@ async function addPackageMicroPython(url, dest, mp) {
 
 const MP_PACKAGE_INDEX_ROOT = 'https://micropython.org/pi/v2'
 
-async function mpInstall(packageName, mp) {
-  const metadataUrl = `${MP_PACKAGE_INDEX_ROOT}/package/py/${packageName}/latest.json`;
+async function mpInstall(requirement, mp) {
+  const [packageName, version = 'latest'] = requirement.split('==');
+  const metadataUrl = `${MP_PACKAGE_INDEX_ROOT}/package/py/${packageName}/${version}.json`;
   const metadata = await (await fetch(metadataUrl)).json();
   for (const [name, hash] of metadata.hashes) {
     const fileUrl = `${MP_PACKAGE_INDEX_ROOT}/file/${hash.slice(0, 2)}/${hash}`;

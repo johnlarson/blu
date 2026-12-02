@@ -84,7 +84,7 @@
     .. code-block:: python
         :caption: app/__settings__.py
 
-        CLIENT_REQUIREMENTS = ['base64']
+        CLIENT_REQUIREMENTS = ['base64~=3.3.7']
 
 
 .. note::

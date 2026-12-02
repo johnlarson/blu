@@ -211,6 +211,12 @@ A __settings__.py file can have any of the following settings:
 
         CLIENT_REQUIREMENTS = ['abc', 'io']
 
+    ``CLIENT_REQUIREMENTS`` accepts any `PEP 440-compliant version specifiers <https://peps.python.org/pep-0440/#version-specifiers>`_:
+
+    .. code-block:: python
+
+        CLIENT_REQUIREMENTS = ['abc==0.0.1', 'fnmatch~=0.6.0']
+
     If using the default Python interpreter, ``CLIENT_REQUIREMENTS`` can include any packages from the `micropython-lib repository <https://github.com/micropython/micropython-lib>`_, under the ``python-stdlib/``, ``python-ecosys/``, ``micropython/``, or ``unix-ffi/`` directories.
 
     .. code-block:: python

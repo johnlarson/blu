@@ -15,9 +15,3 @@ Blu doesn't allow you to host client dependencies.
 --------------------------------------------------
 
 Any external Python packages you use in client-side code are served from CDNs. Blu does not provide the ability for you to host those dependencies yourself.
-
-
-Blu doesn't allow you to choose client dependency versions.
------------------------------------------------------------
-
-When installing dependencies on the client, Blu always uses the latest versions available on the CDNs that it installs packages from. You can't configure it to install specific versions or ranges of versions of those packages.

@@ -229,6 +229,19 @@ A __settings__.py file can have any of the following settings:
 
         CLIENT_REQUIREMENTS = ['arrr', 'emoji']
 
+.. data:: DEPENDENCY_SOURCE
+    :type: typing.Literal['self-hosted', 'cdn']
+    :value: 'self-hosted'
+
+    Where the user's browser should download client-side dependencies from.
+
+    .. code-block:: python
+
+        DEPENDENCY_SOURCE = 'cdn'
+
+    - If ``'self-hosted'``, the app server will download all client-side dependencies at startup and they will be served from the app server.
+    - If ``'cdn'``, all dependencies will be served from content delivery networks. Blu does not control these content delivery networks and cannot make any gaurantees about their uptime.
+
 .. data:: INTERPRETER
     :type: typing.Literal['micropython', 'pyodide']
     :value: 'micropython'

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Add support for [PEP 440 version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/#id5).
+
 ## v0.0.4 - 2026-10-22
 
 ### Security

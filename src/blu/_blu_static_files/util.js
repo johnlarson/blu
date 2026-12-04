@@ -1,6 +1,6 @@
-import React from 'https://esm.sh/react';
-import { createElement as $, Fragment } from 'https://esm.sh/react';
-import { createRoot } from 'https://esm.sh/react-dom/client';
+import React from 'react';
+import { createElement as $, Fragment } from 'react';
+import { createRoot } from 'react-dom/client';
 
 let create_proxy;
 let blu;

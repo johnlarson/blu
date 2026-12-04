@@ -10,8 +10,3 @@ Many React frameworks implement *server-side rendering* (SSR), where client-side
 
 - Users may briefly see a blank page before your web app appears in their browser.
 - Your website can't be visited by most webcrawlers, which is bad for SEO.
-
-Blu doesn't allow you to host client dependencies.
---------------------------------------------------
-
-Any external Python packages you use in client-side code are served from CDNs. Blu does not provide the ability for you to host those dependencies yourself.

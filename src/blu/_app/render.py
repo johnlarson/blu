@@ -3,6 +3,7 @@ from io import StringIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from blu._dependencies import client_dependencies
 from blu._mPickle import mpickle as pickle
 from blu._settings import settings
 from blu._micropython.typing import Optional
@@ -41,12 +42,20 @@ async def _get_document(root: Node) -> ET.Element:
     document.append(_get_placeholder())
     document.extend(
         [
+            await _get_import_map_script(),
             await _get_config_script(),
             await _get_react_data(root),
             _get_bootstrap_script(),
         ]
     )
     return document
+
+
+async def _get_import_map_script() -> ET.Element:
+    script = ET.Element("script", {"type": "importmap"})
+    import_map = client_dependencies(settings()).import_map
+    script.text = await json.dumps({"imports": import_map})
+    return script
 
 
 def _get_bootstrap_script() -> ET.Element:
@@ -93,6 +102,10 @@ async def _get_config_script() -> ET.Element:
 
 
 def _get_config() -> dict[str, Jsonable]:
+    dependencies = client_dependencies(settings())
     return {
-        "packages": settings().CLIENT_REQUIREMENTS,
+        "packages": dependencies.packages,
+        "micropythonIndexURL": dependencies.micropython_index_url,
+        "pyodideIndexURL": dependencies.pyodide_index_url,
+        "pypiIndexURL": dependencies.pypi_index_url,
     }

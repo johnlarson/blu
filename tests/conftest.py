@@ -66,7 +66,9 @@ async def client(patch_app, server: Callable[[], Awaitable[str]]):  # type: igno
 
         async def ret(app_name: str):
             nonlocal session
-            patch_app(app_name)
+            # No browser runs client-side code, so skip downloading
+            # client-side dependencies at server startup.
+            patch_app(app_name, dependency_source="cdn")
             session = aiohttp.ClientSession(
                 await server(),
                 cookie_jar=aiohttp.CookieJar(unsafe=True),
@@ -95,7 +97,7 @@ def server() -> Generator[Callable[[], Awaitable[str]]]:
             server_task = asyncio.create_task(server.serve())
             base_url = f"http://127.0.0.1:{port}"
             async with aiohttp.ClientSession(base_url) as session:
-                await _wait_for_server_start(session)
+                await _wait_for_server_start(session, server_task)
             return base_url
 
         yield ret
@@ -107,9 +109,16 @@ def server() -> Generator[Callable[[], Awaitable[str]]]:
                 pass
 
 
-async def _wait_for_server_start(session: aiohttp.ClientSession):
-    for _ in range(25):
+async def _wait_for_server_start(
+    session: aiohttp.ClientSession,
+    server_task: Task[None],
+):
+    # Self-hosted client dependencies are downloaded before the server
+    # starts accepting connections.
+    for _ in range(1200):
         await asyncio.sleep(0.1)
+        if server_task.done():
+            raise RuntimeError("Dev server exited before it started.")
         try:
             async with session.get("/"):
                 return
@@ -129,13 +138,14 @@ def patch_app(patch_project_dir):  # type: ignore
         def handler(
             app_name: str,
             interpreter: Literal["micropython", "pyodide"] | None = None,
+            dependency_source: Literal["self-hosted", "cdn"] | None = None,
         ):
             for path in temp_dir.iterdir():
                 shutil.rmtree(path)
             src_path = TESTS_DIR / "apps" / app_name
             ln_path = temp_dir / "app"
             ln_path.symlink_to(src_path)
-            patch_project_dir(temp_dir, interpreter)
+            patch_project_dir(temp_dir, interpreter, dependency_source)
 
         yield handler
 
@@ -153,6 +163,7 @@ def patch_project_dir(monkeypatch: pytest.MonkeyPatch):
     def handler(
         path: Path,
         interpreter: Literal["micropython", "pyodide"] | None = None,
+        dependency_source: Literal["self-hosted", "cdn"] | None = None,
     ):
         importlib.reload(_app)
         to_delete = [x for x in sys.modules if x == "app" or x.startswith("app.")]
@@ -160,7 +171,13 @@ def patch_project_dir(monkeypatch: pytest.MonkeyPatch):
             del sys.modules[name]
         monkeypatch.syspath_prepend(path)  # type: ignore
         monkeypatch.chdir(path)
-        if interpreter is not None:
+        overrides = {
+            "INTERPRETER": interpreter,
+            "DEPENDENCY_SOURCE": dependency_source,
+        }
+        for name, value in overrides.items():
+            if value is None:
+                continue
             try:
                 from app import __settings__  # type: ignore
             except ImportError:
@@ -169,8 +186,8 @@ def patch_project_dir(monkeypatch: pytest.MonkeyPatch):
                 from app import __settings__  # type: ignore
             monkeypatch.setattr(
                 __settings__,  # type: ignore
-                "INTERPRETER",
-                interpreter,
+                name,
+                value,
                 raising=False,
             )
         settings.cache_clear()

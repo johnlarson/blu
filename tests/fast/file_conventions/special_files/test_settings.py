@@ -74,9 +74,16 @@ def test_no_settings_file_use_defaults(patch_app):  # type: ignore
     """
     patch_app("basic")
     assert settings().CLIENT_REQUIREMENTS == []
+    assert settings().DEPENDENCY_SOURCE == "self-hosted"
     assert settings().INTERPRETER == "micropython"
     assert settings().SECRET_KEY is None
     assert settings().SESSION_TIMEOUT is None
+
+
+def test_DEPENDENCY_SOURCE(patch_app):  # type: ignore
+    """DEPENDENCY_SOURCE is read from __settings__.py."""
+    patch_app("dependency_source_cdn")
+    assert settings().DEPENDENCY_SOURCE == "cdn"
 
 
 def test_SECRET_KEY(patch_app):  # type: ignore

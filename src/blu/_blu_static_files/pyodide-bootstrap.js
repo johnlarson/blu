@@ -1,13 +1,17 @@
-import 'https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pyodide.js';
-import * as react from 'https://esm.sh/react';
-import * as reactDom from 'https://esm.sh/react-dom/client';
+import 'pyodide';
+import * as react from 'react';
+import * as reactDom from 'react-dom/client';
 import * as util from '/_blu_internal/static/util.js';
 
 bootstrapPyodide();
 
 async function bootstrapPyodide() {
-  const pyodide = await loadPyodide();
   const config = JSON.parse(document.getElementById('config').textContent);
+  const pyodide = await loadPyodide({
+    indexURL: new URL(config.pyodideIndexURL, location.href).href,
+  });
+  // Not new URL(), which would percent-encode micropip's {package_name} placeholder.
+  const pypiIndexURL = config.pypiIndexURL && location.origin + config.pypiIndexURL;
   await Promise.all([
     unpackArchivePyodide('/_blu_internal/app_pkg.zip', './app', pyodide),
     unpackArchivePyodide('/_blu_internal/blu_pkg.zip', './blu', pyodide),
@@ -16,7 +20,7 @@ async function bootstrapPyodide() {
     pyodide.registerJsModule('_js_util', util),
     pyodide.loadPackage('micropip'),
   ]);
-  await pyodide.pyimport('blu._client_main.pyodide').main(config.packages)
+  await pyodide.pyimport('blu._client_main.pyodide').main(config.packages, pypiIndexURL)
 }
 
 async function unpackArchivePyodide(url, dest, pyodide) {

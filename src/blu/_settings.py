@@ -27,6 +27,7 @@ def default[T](factory: Callable[[], Any]):
 @dataclass
 class Settings:
     CLIENT_REQUIREMENTS: list[str] = default(lambda: [])
+    DEPENDENCY_SOURCE: Literal["self-hosted", "cdn"] = "self-hosted"
     INTERPRETER: Literal["micropython", "pyodide"] = "micropython"
     SECRET_KEY: str | None = None
     SESSION_TIMEOUT: int | None = None

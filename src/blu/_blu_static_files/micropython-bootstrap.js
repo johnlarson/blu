@@ -1,25 +1,20 @@
-import * as zipJs from 'https://cdn.jsdelivr.net/npm/@zip.js/zip.js@2.11.4/+esm';
-import * as react from 'https://esm.sh/react';
-import * as reactDom from 'https://esm.sh/react-dom/client';
-import { maxSatisfying } from 'https://cdn.jsdelivr.net/npm/@renovatebot/pep440@6.0.0/+esm';
+import * as zipJs from '@zip.js/zip.js';
+import * as react from 'react';
+import * as reactDom from 'react-dom/client';
+import { maxSatisfying } from '@renovatebot/pep440';
 import * as mp_mjs from '/_blu_internal/static/micropython.mjs'
 import * as util from '/_blu_internal/static/util.js';
+
+const config = JSON.parse(document.getElementById('config').textContent);
+const MP_PACKAGE_INDEX_ROOT = config.micropythonIndexURL;
 
 bootstrapMicroPython();
 
 async function bootstrapMicroPython() {
   const mp = await mp_mjs.loadMicroPython();
-  const config = JSON.parse(document.getElementById('config').textContent);
   await Promise.all([
     addPackageMicroPython('/_blu_internal/app_pkg.zip', '/app', mp),
     addPackageMicroPython('/_blu_internal/blu_pkg.zip', '/blu', mp),
-    mpInstall('pathlib', mp),
-    mpInstall('functools', mp),
-    mpInstall('inspect', mp),
-    mpInstall('logging', mp),
-    mpInstall('base64', mp),
-    mpInstall('types', mp),
-    mpInstall('contextlib', mp),
     ...config.packages.map(x => mpInstall(x, mp)),
   ]);
   mp.registerJsModule('_react', react);
@@ -45,8 +40,6 @@ async function addPackageMicroPython(url, dest, mp) {
   }
   await zipReader.close();
 }
-
-const MP_PACKAGE_INDEX_ROOT = 'https://micropython.org/pi/v2'
 
 let mpIndexPromise = null;
 

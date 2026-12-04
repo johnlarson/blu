@@ -8,7 +8,13 @@ from zipfile import ZipFile
 
 import asyncio
 
+from blu._dependencies import (
+    URL_PREFIX as DEPENDENCIES_URL_PREFIX,
+    get_dependency_file,
+    prepare_dependencies,
+)
 from blu._exceptions import WrongEnvironmentError
+from blu._settings import settings
 from blu._utils import asgi
 from blu._app.router import NotFound, router_from_root_package
 from blu._http import QueryParams, Request, Response
@@ -63,6 +69,11 @@ async def _lifespan(
     from blu._server_functions import refresh_server_function_registry
 
     refresh_server_function_registry()
+    try:
+        await prepare_dependencies(settings())
+    except Exception as e:
+        await send({"type": "lifespan.startup.failed", "message": str(e)})
+        return
     await send({"type": "lifespan.startup.complete"})
     event = await receive()
     assert event["type"] == "lifespan.shutdown"
@@ -88,6 +99,14 @@ async def _http(
     if scope["path"].startswith("/_blu_internal/static/"):
         subpath = scope["path"].removeprefix("/_blu_internal/static/")
         await _serve_blu_static_file(subpath, send)
+        return
+    if scope["path"].startswith(DEPENDENCIES_URL_PREFIX):
+        key = scope["path"].removeprefix(DEPENDENCIES_URL_PREFIX)
+        file = await get_dependency_file(settings(), key)
+        if file is None:
+            await _serve_404("Not Found: " + scope["path"], send)
+        else:
+            await _serve_file(file.path, file.content_type, send)
         return
     if scope["path"] == "/_blu_internal/server_function":
         if scope["method"] != "POST":

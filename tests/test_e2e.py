@@ -246,6 +246,42 @@ async def test_simple_app(page: PageFixture, interpreter: Interpreter):
     await expect(p.get_by_text("Hello!")).to_be_visible(timeout=10_000)
 
 
+async def test_dependency_source_self_hosted(
+    page: PageFixture,
+    interpreter: Interpreter,
+):
+    """
+    With DEPENDENCY_SOURCE = 'self-hosted' (the default), the browser
+    downloads every client-side dependency from the app server.
+    """
+    p = await page(
+        "e2e_settings_pyodide" if interpreter == "pyodide" else "e2e_settings"
+    )
+    request_urls: list[str] = []
+    p.on("request", lambda request: request_urls.append(request.url))
+    await p.goto("/")
+    expected_text = "Ahoy there." if interpreter == "pyodide" else "ABC"
+    await expect(p.get_by_text(expected_text)).to_be_visible(timeout=30_000)
+    base_url: str = p.base_url  # type: ignore
+    assert request_urls
+    assert [url for url in request_urls if not url.startswith(base_url)] == []
+
+
+async def test_dependency_source_cdn(page: PageFixture, interpreter: Interpreter):
+    """
+    With DEPENDENCY_SOURCE = 'cdn', the browser downloads client-side
+    dependencies from CDNs.
+    """
+    p = await page("dependency_source_cdn", interpreter)
+    request_urls: list[str] = []
+    p.on("request", lambda request: request_urls.append(request.url))
+    await p.goto("/")
+    await expect(p.get_by_text("Hello!")).to_be_visible(timeout=10_000)
+    await expect(p.locator("#main")).to_have_text("Hello!", timeout=10_000)
+    assert not any("/_blu_internal/deps/" in url for url in request_urls)
+    assert any(url.startswith("https://esm.sh/") for url in request_urls)
+
+
 async def test_settings(page: PageFixture):
     """
     Settings in app/__settings__.py work as described in documenation.

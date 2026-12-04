@@ -11,9 +11,12 @@ from blu._mPickle import mpickle as pickle
 logging.basicConfig(level=logging.DEBUG)
 
 
-async def main(packages):
+async def main(packages, index_url=None):
     for package in packages:  # type: ignore
-        await micropip.install(package)  # type: ignore
+        if index_url is None:
+            await micropip.install(package)  # type: ignore
+        else:
+            await micropip.install(package, index_urls=[index_url])  # type: ignore
     _blu_js_utils.init(import_module, is_generator)  # type: ignore
     b64_str: str = cast(
         str,

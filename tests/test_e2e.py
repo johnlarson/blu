@@ -9,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 import time
 
+import aiohttp
 from playwright.async_api import (
     async_playwright,
     expect,
@@ -191,6 +192,10 @@ async def test_dev_server(patch_app: Callable[[str], None]):
                 if results is not None:
                     url = results.group(1)
                     break
+            assert url is not None
+            # Uvicorn logs its URL before the app has finished starting
+            # up (which includes downloading client-side dependencies).
+            await _wait_for_url(url, timeout=120)
             async with async_playwright() as playwright:
                 chromium = playwright.chromium
                 browser = await chromium.launch(headless=True)
@@ -219,6 +224,18 @@ async def test_dev_server(patch_app: Callable[[str], None]):
                     assert False
                 finally:
                     await browser.close()
+
+
+async def _wait_for_url(url: str, timeout: float):
+    deadline = time.time() + timeout
+    async with aiohttp.ClientSession() as session:
+        while time.time() < deadline:
+            try:
+                async with session.get(url, timeout=aiohttp.ClientTimeout(5)):
+                    return
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                await sleep(0.5)
+    raise TimeoutError(f"{url} never responded.")
 
 
 async def test_unusual_root_nodes(page: PageFixture, interpreter: Interpreter):

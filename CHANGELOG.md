@@ -5,7 +5,7 @@
 ### Added
 
 - Add support for [PEP 440 version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/#id5).
-- Add the `DEPENDENCY_SOURCE` setting, which controls whether client-side dependencies are served from the app server (`'self-hosted'`) or from CDNs (`'cdn'`).
+- Add the `DEPENDENCY_SOURCE` setting, which controls whether client-side dependencies are served from the app server (`'self-hosted'`) or from package CDNs (`'cdn'`).
 
 ### Changed
 

@@ -1,1 +1,3 @@
 DEPENDENCY_SOURCE = "cdn"
+
+CLIENT_REQUIREMENTS = ["abc", "io"]

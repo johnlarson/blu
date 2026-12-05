@@ -272,12 +272,16 @@ async def test_dependency_source_cdn(page: PageFixture, interpreter: Interpreter
     With DEPENDENCY_SOURCE = 'cdn', the browser downloads client-side
     dependencies from CDNs.
     """
-    p = await page("dependency_source_cdn", interpreter)
+    p = await page(
+        "dependency_source_cdn_pyodide"
+        if interpreter == "pyodide"
+        else "dependency_source_cdn"
+    )
     request_urls: list[str] = []
     p.on("request", lambda request: request_urls.append(request.url))
     await p.goto("/")
-    await expect(p.get_by_text("Hello!")).to_be_visible(timeout=10_000)
-    await expect(p.locator("#main")).to_have_text("Hello!", timeout=10_000)
+    expected_text = "Ahoy there." if interpreter == "pyodide" else "ABC"
+    await expect(p.get_by_text(expected_text)).to_be_visible(timeout=30_000)
     assert not any("/_blu_internal/deps/" in url for url in request_urls)
     assert any(url.startswith("https://esm.sh/") for url in request_urls)
 

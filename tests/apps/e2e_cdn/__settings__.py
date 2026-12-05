@@ -1,1 +1,0 @@
-DEPENDENCY_SOURCE = "cdn"

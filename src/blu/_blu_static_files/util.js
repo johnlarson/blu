@@ -1,6 +1,6 @@
 import React from 'react';
 import { createElement as $, Fragment } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 
 let create_proxy;
 let blu;
@@ -80,10 +80,34 @@ function unwrap(thing) {
   return thing;
 }
 
-export function renderRoot(pyRoot) {
+export function renderRoot(pyRoot, hydrate = false) {
   const jsNode = getReactNode(pyRoot);
-  const renderTarget = jsNode.type === 'html' ? document : document.body;
-  createRoot(renderTarget).render(jsNode);
+  const renderTarget = jsNode?.type === 'html' ? document : document.body;
+  const rootNode = withReadySignal(jsNode);
+  if (hydrate) {
+    // The server already rendered this tree to HTML; attach to it.
+    hydrateRoot(renderTarget, rootNode);
+  } else {
+    createRoot(renderTarget).render(rootNode);
+  }
+}
+
+/**
+ * Wrap the root React node so that, once the page has been rendered or
+ * hydrated (and is therefore interactive), `window.__bluReady` is set
+ * and a `blu:ready` event is dispatched on `window`. The wrapper renders
+ * no markup of its own.
+ */
+export function withReadySignal(node) {
+  return $(BluRoot, null, node);
+}
+
+function BluRoot({ children }) {
+  React.useEffect(() => {
+    window.__bluReady = true;
+    window.dispatchEvent(new Event('blu:ready'));
+  }, []);
+  return children ?? null;
 }
 
 function getReactNode(pyNode) {

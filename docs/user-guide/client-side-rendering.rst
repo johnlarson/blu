@@ -61,11 +61,11 @@ To solve this, you create a *client element*. A client element is an custom elem
 
 So if you visit the page in the example above,
 
-1. The server tells the client to render an html tag with a head element and body element in it, with a HelloButton element in the body.
+1. The server renders the page to HTML, running the function you decorated with the :func:`client <blu.client>` decorator to find out what HelloButton looks like, and sends that HTML to the browser along with a description of the elements it was rendered from.
 
-2. The client then renders those elements.
-    - The client already knows how to render the html, head, and body elements, since they are native HTML elements.
-    - The client renders the HelloButton element by running the function you decorated with the :func:`client <blu.client>` decorator.
+2. The browser displays the HTML right away.
+
+3. The client then *hydrates* the page: it renders the same elements again (running HelloButton's rendering function in the browser this time) and attaches the result, including the event listener, to the HTML that's already on the page.
 
 So your page renders as:
 
@@ -81,6 +81,47 @@ So your page renders as:
 with an event listener attached to the button that prints "Hello!" to the web browser's developer console when the button is clicked.
 
 .. include:: /_includes/client-side-rendering-notes.rst
+
+
+.. _server-side-rendering:
+
+Server-Side Rendering
+---------------------
+
+Every page is first rendered to HTML on the server, so users see your page's content (and webcrawlers can read it) before any client-side code has run. Once Python has loaded in the browser, the client renders the same elements and *hydrates* the HTML, attaching event handlers and state to it. Until then, the page is visible but client elements don't respond to user interaction.
+
+This means a client element's rendering function runs on the server as well as on the client. While it runs on the server:
+
+- :func:`blu.use_state` returns its initial value, and its setter does nothing.
+- :func:`blu.use_ref` returns a :class:`Ref <blu.Ref>` holding its initial value.
+- :func:`blu.use_effect` callbacks never run. They run on the client once the page has been hydrated.
+- Event-handling attributes like ``onClick`` are allowed, and are left out of the HTML.
+
+For hydration to work, a client element's rendering function should return the same thing on the server as on the client. Code that only works in the browser, or that should give a different result there, belongs in an effect or event handler, not in the body of the rendering function:
+
+.. code-block:: python
+
+    from blu import client, is_client, use_effect, use_state
+    from blu.html import p
+
+    if is_client:
+        from js import navigator
+
+    __client__ = True
+
+
+    @client
+    def Language():
+        language, set_language = use_state('unknown')
+
+        @use_effect
+        def _():
+            if language != navigator.language:
+                set_language(navigator.language)
+
+        return p[f'Your language: {language}']
+
+If the server and client render different content anyway, the client discards the server-rendered HTML and renders the page from scratch, as if it had never been rendered on the server. If rendering a page on the server raises an exception, the exception is logged and the page is sent without any server-rendered content, to be rendered entirely on the client.
 
 
 Passing Arguments to Client Elements

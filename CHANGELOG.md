@@ -4,6 +4,7 @@
 
 ### Added
 
+- Add server-side rendering: pages, including client elements, are rendered to HTML on the server (in Python) and hydrated on the client.
 - Add support for [PEP 440 version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/#id5).
 - Add the `DEPENDENCY_SOURCE` setting, which controls whether client-side dependencies are served from the app server (`'self-hosted'`) or from package CDNs (`'cdn'`).
 

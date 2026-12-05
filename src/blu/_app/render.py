@@ -1,16 +1,14 @@
 import base64
-from io import StringIO
-from pathlib import Path
-from xml.etree import ElementTree as ET
+from logging import getLogger
 
 from blu._dependencies import client_dependencies
 from blu._mPickle import mpickle as pickle
 from blu._settings import settings
-from blu._micropython.typing import Optional
 from blu._nodes import Jsonable, Node
+from blu._ssr import escape, is_html_root, render_node_to_html
 from blu._utils import json
 
-type Renamer = dict[tuple[Optional[str], Path], Optional[str]]
+log = getLogger("blu")
 
 
 async def render_to_str(root: Node) -> str:
@@ -19,93 +17,82 @@ async def render_to_str(root: Node) -> str:
 
     :param root: The `ReactElement` to render.
 
-    :returns: An html page as a `str`, with `root` rendered as html,
-    as well as the bootstrapping code to hydrate the page.
+    :returns: An html page as a `str`, with `root` rendered to HTML on
+        the server, as well as the bootstrapping code to hydrate the
+        page on the client.
+
+    If server-side rendering fails, the page is sent without any
+    server-rendered content and is rendered entirely on the client.
     """
-    tree = await _get_tree(root)
-    output = StringIO()
-    tree.write(output, encoding="unicode", method="html")
-    output_str = output.getvalue()
-    start = len("<document>")
-    end = -len("</document>")
-    no_root = output_str[start:end]
-    with_doc_type = "<!DOCTYPE html>" + no_root
-    return with_doc_type
+    pickled_root = _get_react_data(root)
+    try:
+        return await _render_page(root, pickled_root, hydrate=True)
+    except Exception:
+        log.exception(
+            "Server-side rendering failed; falling back to client-side rendering."
+        )
+        return await _render_page(None, pickled_root, hydrate=False)
 
 
-async def _get_tree(root: Node) -> ET.ElementTree:
-    return ET.ElementTree(await _get_document(root))
+async def _render_page(root: Node, pickled_root: str, hydrate: bool) -> str:
+    scripts = await _get_scripts(pickled_root, hydrate)
+    if is_html_root(root):
+        content = render_node_to_html(root, head_injection=scripts)
+    else:
+        body = render_node_to_html(root)
+        content = f"<html><head>{scripts}</head><body>{body}</body></html>"
+    return "<!DOCTYPE html>" + content
 
 
-async def _get_document(root: Node) -> ET.Element:
-    document = ET.Element("document")
-    document.append(_get_placeholder())
-    document.extend(
+async def _get_scripts(pickled_root: str, hydrate: bool) -> str:
+    return "".join(
         [
             await _get_import_map_script(),
-            await _get_config_script(),
-            await _get_react_data(root),
+            await _get_config_script(hydrate),
+            f'<script type="react-data">{pickled_root}</script>',
             _get_bootstrap_script(),
         ]
     )
-    return document
 
 
-async def _get_import_map_script() -> ET.Element:
-    script = ET.Element("script", {"type": "importmap"})
+async def _json_for_script(data: Jsonable) -> str:
+    # Keep the JSON from closing the <script> element early.
+    return (await json.dumps(data)).replace("<", "\\u003c")
+
+
+async def _get_import_map_script() -> str:
     import_map = client_dependencies(settings()).import_map
-    script.text = await json.dumps({"imports": import_map})
-    return script
+    data = await _json_for_script({"imports": import_map})
+    return f'<script type="importmap">{data}</script>'
 
 
-def _get_bootstrap_script() -> ET.Element:
+def _get_bootstrap_script() -> str:
     interpreter = settings().INTERPRETER
     assert interpreter in ["micropython", "pyodide"]
     if interpreter == "micropython":
         bootstrap_script_name = "micropython-bootstrap.js"
     else:
         bootstrap_script_name = "pyodide-bootstrap.js"
-    return ET.Element(
-        "script",
-        {
-            "type": "module",
-            "src": f"/_blu_internal/static/{bootstrap_script_name}",
-        },
-    )
+    src = escape(f"/_blu_internal/static/{bootstrap_script_name}")
+    return f'<script type="module" src="{src}"></script>'
 
 
-def _get_placeholder() -> ET.Element:
-    html = ET.Element("html")
-    html.append(ET.Element("head"))
-    html.append(ET.Element("body"))
-    return html
-
-
-async def _get_react_data(root: Node) -> ET.Element:
+def _get_react_data(root: Node) -> str:
     pickled = pickle.dumps(root)  # type: ignore
-    b64 = base64.b64encode(pickled).decode("ascii")
-    element = ET.Element("script", type="react-data")
-    element.text = b64
-    return element
+    return base64.b64encode(pickled).decode("ascii")
 
 
-async def _get_config_script() -> ET.Element:
-    script = ET.Element(
-        "script",
-        {
-            "type": "json",
-            "id": "config",
-        },
-    )
-    script.text = await json.dumps(_get_config())
-    return script
+async def _get_config_script(hydrate: bool) -> str:
+    data = await _json_for_script(_get_config(hydrate))
+    return f'<script type="json" id="config">{data}</script>'
 
 
-def _get_config() -> dict[str, Jsonable]:
+def _get_config(hydrate: bool) -> dict[str, Jsonable]:
     dependencies = client_dependencies(settings())
     return {
         "packages": dependencies.packages,
         "micropythonIndexURL": dependencies.micropython_index_url,
         "pyodideIndexURL": dependencies.pyodide_index_url,
         "pypiIndexURL": dependencies.pypi_index_url,
+        "hydrate": hydrate,
     }

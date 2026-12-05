@@ -1,6 +1,6 @@
 .. note::
     
-    Calling a client element as a function does not immediately result in its rendering function being called; that call is deferred until the element is rendered on the client.
+    Calling a client element as a function does not immediately result in its rendering function being called; that call is deferred until the element is rendered (first on the server, to produce the page's initial HTML, and then on the client).
 
 .. note::
     

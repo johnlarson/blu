@@ -1,6 +1,8 @@
 import _react as react
 import _react_dom as react_dom
+import _js_util as js_util
 import base64
+import json
 import logging
 import js  # type: ignore
 
@@ -23,16 +25,26 @@ async def main():
     pickled = base64.b64decode(b64_bytes)
     unpickled = pickle.loads(pickled)
     log.debug(f"Python root node: {unpickled}")
-    render_root(unpickled)
+    render_root(unpickled, should_hydrate())
 
 
-def render_root(py_root):
+def should_hydrate():
+    config = json.loads(js.document.getElementById("config").textContent)
+    return bool(config.get("hydrate", False))
+
+
+def render_root(py_root, hydrate=False):
     js_root = get_react_node(py_root)
     log.debug(f"React root node: {js_root}")
     render_target = (
         js.document if getattr(js_root, "type", None) == "html" else js.document.body
     )
-    react_dom.createRoot(render_target).render(js_root)
+    root_node = js_util.withReadySignal(js_root)
+    if hydrate:
+        # The server already rendered this tree to HTML; attach to it.
+        react_dom.hydrateRoot(render_target, root_node)
+    else:
+        react_dom.createRoot(render_target).render(root_node)
 
 
 def get_react_node(py_node):

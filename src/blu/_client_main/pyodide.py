@@ -1,4 +1,5 @@
 import base64
+import json
 from js import document  # type: ignore
 import logging
 import micropip
@@ -25,7 +26,8 @@ async def main(packages, index_url=None):
     b64_bytes = b64_str.encode("ascii")
     pickled = base64.b64decode(b64_bytes)
     unpickled = pickle.loads(pickled)  # type: ignore
-    _blu_js_utils.renderRoot(unpickled)  # type: ignore
+    config = json.loads(document.getElementById("config").textContent)  # type: ignore
+    _blu_js_utils.renderRoot(unpickled, bool(config.get("hydrate", False)))  # type: ignore
 
 
 def is_generator(obj):

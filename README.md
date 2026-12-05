@@ -39,10 +39,6 @@ def ClickCounter():
 pip install -U blu-react
 ```
 
-## Is Blu Right for You?
-
-Read [here](https://blu-react.readthedocs.io/en/latest/appendices/is-blu-right-for-you.html) to ensure Blu meets the needs of your project.
-
 ## Documentation
 
 Documentation available at [readthedocs.io](<https://blu-react.readthedocs.io>).

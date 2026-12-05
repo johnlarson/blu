@@ -57,7 +57,11 @@ def use_effect(callback: Callable[[], None | Generator[None]]):
 
     Otherwise, ``callback`` will be called immediately after each time
     the element is rendered.
+
+    During server-side rendering, ``callback`` is never called.
     """
+    if not is_client:
+        return
     teardown_container = js.Array.new()
 
     def react_callback():
@@ -130,11 +134,19 @@ def use_state(init: T = None) -> tuple[T, Callable[[T], None]]:
         will be whatever it was in the previous render. On the initial
         render, the first item in the tuple will be ``init``.
 
+    During server-side rendering, the first item in the tuple is always
+    ``init`` and the setter does nothing.
     """
+    if not is_client:
+        return init, _noop_setter
     if is_pyodide:
         return _use_state_pyodide(init)
     else:
         return _use_state_micropython(init)
+
+
+def _noop_setter(new_value):
+    pass
 
 
 def _use_state_pyodide(init):
@@ -297,6 +309,9 @@ def use_ref(init: T = None) -> Ref[T]:
     ref = Ref()
     ref[:] = init
     ref._ref_proxy = _RefProxy(ref)
+    if not is_client:
+        # Server-side rendering renders each element exactly once.
+        return ref
     if is_pyodide:
         container_ref = react.useRef(js.Array.new())
         proxy = create_proxy(ref)

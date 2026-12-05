@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable
 import importlib
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 from unittest import mock
 
 from contextlib import contextmanager
@@ -63,6 +63,14 @@ class Sender(asgi.Sender):
                 if not event.get("more_body", False):
                     break
         return ret_bytes.decode("utf-8")
+
+
+async def wait_for_hydration(page: Any, timeout: float = 30_000):
+    """
+    Wait until the page has been hydrated (or rendered) on the client
+    and is therefore interactive.
+    """
+    await page.wait_for_function("window.__bluReady === true", timeout=timeout)
 
 
 async def asgi_get(path: str) -> Sender:

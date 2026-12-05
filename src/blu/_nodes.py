@@ -18,6 +18,22 @@ from blu._utils.client import is_client
 
 log = getLogger("blu")
 
+if not is_client:
+    from contextvars import ContextVar
+
+    ssr_client_render: "ContextVar[bool]" = ContextVar(
+        "ssr_client_render", default=False
+    )
+    """
+    True while the server is running a client element's render function
+    for server-side rendering, during which event handlers are allowed.
+    """
+
+
+def _event_handlers_allowed() -> bool:
+    return is_client or ssr_client_render.get()
+
+
 P = ParamSpec("P")
 
 Number: TypeAlias = Union[int, float]
@@ -210,7 +226,7 @@ class HTMLElement:
             self._rename_props(kwargs),
         )
         for prop_name in all_props:
-            if not is_client and prop_name.startswith("on"):
+            if prop_name.startswith("on") and not _event_handlers_allowed():
                 raise WrongEnvironmentError(
                     f'Could not add attribute "{prop_name}" to {self._tagname} '
                     f'element. Event-handling attributes like "{prop_name}" '

@@ -18,7 +18,7 @@ import pytest
 from blu import is_client
 from blu._micropython.abc import Callable
 
-from tests.utils import ClientFixture, Interpreter, PageFixture
+from tests.utils import ClientFixture, Interpreter, PageFixture, wait_for_hydration
 
 pytestmark = pytest.mark.slow
 
@@ -78,6 +78,7 @@ async def test_use_effect(page: PageFixture, interpreter: Interpreter):
     p = await page("e2e", interpreter)
     events_div = p.locator("#events")
     await p.goto("/use_effect")
+    await wait_for_hydration(p)
     await expect(events_div).to_have_text("", timeout=10_000)
     await p.click("button")
     await expect(events_div).to_have_text("SETUP")
@@ -96,6 +97,7 @@ async def test_use_ref(page: PageFixture, interpreter: Interpreter):
     """
     p = await page("e2e", interpreter)
     await p.goto("/use_ref")
+    await wait_for_hydration(p)
     counter = p.locator("#count")
     await expect(counter).to_have_text("0", timeout=10_000)
     await p.click("#increment")
@@ -116,6 +118,7 @@ async def test_use_state(page: PageFixture, interpreter: Interpreter):
     """
     p = await page("e2e", interpreter)
     await p.goto("/use_state")
+    await wait_for_hydration(p)
     counter = p.locator("#count")
     await expect(counter).to_have_text("0", timeout=10_000)
     await p.click("button")
@@ -233,7 +236,7 @@ async def _wait_for_url(url: str, timeout: float):
             try:
                 async with session.get(url, timeout=aiohttp.ClientTimeout(5)):
                     return
-            except (aiohttp.ClientError, asyncio.TimeoutError):
+            except aiohttp.ClientError, asyncio.TimeoutError:
                 await sleep(0.5)
     raise TimeoutError(f"{url} never responded.")
 
@@ -379,3 +382,41 @@ async def test_server_function(page: PageFixture, interpreter: Interpreter):
     p = await page("e2e", interpreter)
     await p.goto("/server_functions")
     await expect(p.get_by_text("Hello!")).to_be_visible(timeout=10_000)
+
+
+async def test_server_side_rendering(page: PageFixture):
+    """
+    Pages are rendered to HTML on the server, so their content is
+    available before (and without) any client-side code running.
+    """
+    p = await page("e2e")
+    await p.context.route("**/*.js", lambda route: route.abort())
+    await p.context.route("**/*.mjs", lambda route: route.abort())
+    await p.goto("/rendering")
+    await expect(p.locator("del")).to_have_text("Hello, World!ABCDEF12.0TrueFalseYZ")
+    await p.goto("/use_state")
+    await expect(p.locator("#count")).to_have_text("0")
+
+
+async def test_hydration_without_mismatch(
+    page: PageFixture,
+    interpreter: Interpreter,
+):
+    """
+    The client hydrates the server-rendered HTML without hydration
+    errors, reusing the server-rendered DOM nodes.
+    """
+    p = await page("e2e", interpreter)
+    errors: list[str] = []
+    p.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    for path in ["/rendering", "/use_state", "/unusual_root_nodes/tuple"]:
+        await p.goto(path)
+        await p.evaluate("window.__ssrBody = document.body.firstChild")
+        await wait_for_hydration(p)
+        assert await p.evaluate("document.body.firstChild === window.__ssrBody")
+    assert not [e for e in errors if "ydrat" in e], errors
+    await p.goto("/use_state")
+    await wait_for_hydration(p)
+    await p.click("button")
+    await expect(p.locator("#count")).to_have_text("1")

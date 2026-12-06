@@ -11,7 +11,9 @@ async function bootstrapPyodide() {
     indexURL: new URL(config.pyodideIndexURL, location.href).href,
   });
   // Not new URL(), which would percent-encode micropip's {package_name} placeholder.
-  const pypiIndexURL = config.pypiIndexURL && location.origin + config.pypiIndexURL;
+  // undefined (not null) when there's no mirror: Pyodide converts undefined to
+  // None, but null to jsnull, which micropip can't use as an index URL.
+  const pypiIndexURL = config.pypiIndexURL ? location.origin + config.pypiIndexURL : undefined;
   await Promise.all([
     unpackArchivePyodide('/_blu_internal/app_pkg.zip', './app', pyodide),
     unpackArchivePyodide('/_blu_internal/blu_pkg.zip', './blu', pyodide),

@@ -552,7 +552,7 @@ class ClientElement:
         return ClientElement(
             self._renderer,
             args,
-            kwargs,
+            kwargs_copy,
             self._children,
             key=kwargs.get("key", None),
             has_key="key" in kwargs,

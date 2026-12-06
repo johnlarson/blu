@@ -22,6 +22,7 @@ from blu.html import (
     textarea,
     title,
 )
+from blu._mPickle import mpickle
 from blu._ssr import js_number_to_string, render_node_to_html
 
 from tests.utils import asgi_get
@@ -220,3 +221,204 @@ async def test_ssr_failure_falls_back_to_client_rendering(patch_app):  # type: i
     soup = BeautifulSoup(sender.body(), "html.parser")
     assert str(soup.body) == "<body></body>"
     assert _config(soup)["hydrate"] is False
+
+
+# --- Robustness and security --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "props",
+    [
+        {"onClick": "alert(1)"},
+        {"onclick": "alert(1)"},
+        {"onMouseOver": "alert(1)"},
+    ],
+)
+def test_string_event_handlers_never_rendered(props):
+    """
+    Event-handler attributes are dropped even when given as strings, so
+    a client element can't inject inline JavaScript into the page.
+    """
+
+    @client
+    def Link():
+        return div(props)["x"]
+
+    assert render_node_to_html(Link) == "<div>x</div>"
+
+
+def test_attribute_values_cannot_break_out_of_quotes():
+    rendered = render_node_to_html(div(title='"><script>alert(1)</script>'))
+    assert rendered == (
+        '<div title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"></div>'
+    )
+    assert "<script>" not in rendered
+
+
+def test_invalid_tag_name_rejected():
+    from blu import create_rare_html_element
+
+    bad = create_rare_html_element("p><script")
+    with pytest.raises(ValueError, match="Invalid tag name"):
+        render_node_to_html(bad)
+
+
+async def test_invalid_tag_name_page_falls_back_to_client(patch_app):  # type: ignore
+    """
+    A tag name that would inject markup is never written into the
+    page; the page falls back to client-side rendering instead.
+    """
+    patch_app("ssr/invalid_tag", dependency_source="cdn")
+    body_str = (await asgi_get("/")).body()
+    assert 'alert("xss")' not in body_str.split('type="react-data"')[0]
+    soup = BeautifulSoup(body_str, "html.parser")
+    assert str(soup.body) == "<body></body>"
+    assert _config(soup)["hydrate"] is False
+
+
+@pytest.mark.parametrize(
+    ("props", "expected"),
+    [
+        ({"style": "color: red"}, ""),
+        ({"title": {"a": 1}}, ""),
+        ({"title": math.nan}, ""),
+        ({"download": False}, ""),
+        ({"className": ["a", "b"]}, ' class="a,b"'),
+        ({"data-flags": [True, None, 2.0]}, ' data-flags="true,,2"'),
+    ],
+)
+def test_unusual_attribute_values(props, expected):
+    """Unusual values render the way JavaScript would stringify them."""
+    assert render_node_to_html(div(props)) == f"<div{expected}></div>"
+
+
+# --- Hooks --------------------------------------------------------------------
+
+
+def test_state_setter_is_harmless_during_server_render():
+    """
+    Calling a state setter while rendering on the server neither raises
+    nor changes what is rendered.
+    """
+
+    @client
+    def Eager():
+        value, set_value = use_state("initial")
+        set_value("changed")
+        return p[value]
+
+    assert render_node_to_html(Eager) == "<p>initial</p>"
+
+
+def test_each_render_gets_a_fresh_ref():
+    """
+    Refs don't leak between server renders (e.g. between requests from
+    different users).
+    """
+
+    @client
+    def Visits():
+        ref = use_ref(0)
+        ref[:] = ref[:] + 1
+        return p[ref[:]]
+
+    assert render_node_to_html(Visits) == "<p>1</p>"
+    assert render_node_to_html(Visits) == "<p>1</p>"
+
+
+def test_render_function_yielding_twice_is_an_error():
+    @client
+    def Greedy():
+        yield
+        yield
+        return p["never"]
+
+    with pytest.raises(RuntimeError, match="more than once"):
+        render_node_to_html(Greedy["x"])
+
+
+# --- Forms --------------------------------------------------------------------
+
+
+def test_select_multiple_values():
+    node = select(multiple=True, value=["a", "c"])[
+        option(value="a")["A"],
+        option(value="b")["B"],
+        option(value="c")["C"],
+    ]
+    assert render_node_to_html(node) == (
+        '<select multiple=""><option value="a" selected="">A</option>'
+        '<option value="b">B</option>'
+        '<option value="c" selected="">C</option></select>'
+    )
+
+
+def test_select_without_value_selects_nothing():
+    node = select[option(value="a")["A"]]
+    assert render_node_to_html(node) == '<select><option value="a">A</option></select>'
+
+
+def test_option_outside_select():
+    assert render_node_to_html(option(value="a")["A"]) == '<option value="a">A</option>'
+
+
+def test_option_matches_select_value_by_string():
+    """A numeric select value matches an option's string value, as in React."""
+    node = select(value=2)[option(value="1")["one"], option(value="2")["two"]]
+    assert '<option value="2" selected="">two</option>' in render_node_to_html(node)
+
+
+def test_textarea_without_value_uses_children():
+    assert render_node_to_html(textarea["hello"]) == "<textarea>hello</textarea>"
+
+
+def test_script_children_are_flattened():
+    node = script["var a = ", 1, ";", None, Key("k")[" var b = 2;"], ["//x"]]
+    assert render_node_to_html(node) == "<script>var a = 1; var b = 2;//x</script>"
+
+
+# --- Page structure -----------------------------------------------------------
+
+
+def test_head_injection_without_head_or_body():
+    """Scripts are still included when an html root has no head or body."""
+    assert (
+        render_node_to_html(html["x"], head_injection="<!--S-->")
+        == "<html>x</html><!--S-->"
+    )
+
+
+def test_head_injection_only_in_top_level_head():
+    """A nested head-like element doesn't receive the page's scripts."""
+    page = html[head[title["T"]], body[div[head]]]
+    assert render_node_to_html(page, head_injection="<!--S-->").count("<!--S-->") == 1
+    assert "<title>T</title><!--S--></head>" in render_node_to_html(
+        page, head_injection="<!--S-->"
+    )
+
+
+# --- Server/client consistency -----------------------------------------------
+
+
+@client
+def Greeting(name, punctuation="!"):
+    children = yield
+    return p[f"Hello, {name}{punctuation}", children]
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        Greeting("Ann"),
+        Greeting("Bob", punctuation="?")["child"],
+        Greeting("Cy", key=3)[span["a"], "b"],
+        div[[Greeting("Di", key=i) for i in range(2)]],
+    ],
+)
+def test_pickled_tree_renders_identically(node):
+    """
+    The tree the client unpickles renders to the same HTML as the tree
+    the server rendered, which hydration depends on.
+    """
+    round_tripped = mpickle.loads(mpickle.dumps(node))  # type: ignore
+    assert render_node_to_html(round_tripped) == render_node_to_html(node)

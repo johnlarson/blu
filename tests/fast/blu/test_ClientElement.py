@@ -93,6 +93,21 @@ def test_key():
     assert E(key=3)._get_key() == 3
 
 
+def test_key_not_passed_to_renderer():
+    """
+    The "key" keyword argument is used by React and is not passed on
+    to the element's render function.
+    """
+
+    @client
+    def E(name):
+        return name
+
+    element = E("Ann", key=3)
+    assert element._kwargs == {}
+    assert element._renderer(*element._args, **element._kwargs) == "Ann"
+
+
 def test_call_replaces_key():
     """
     If a "key" keyword argument is specified in ClientElement.__call__,
